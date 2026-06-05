@@ -875,21 +875,41 @@ import { MarkdownExport } from '../export/markdown-export.js';
   async function handleCopyJira() {
     if (!state.lastSavedBug) return;
 
+    dom.copyJiraBtn.disabled = true;
+    const origText = dom.copyJiraBtn.innerHTML;
+    dom.copyJiraBtn.innerHTML = `
+      <svg class="spinning" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M21 12a9 9 0 1 1-6.219-8.56"/>
+      </svg>
+      Copying…`;
+
     try {
-      await MarkdownExport.copyJiraMarkup(state.lastSavedBug);
+      // Load screenshots from IndexedDB
+      const screenshots = [];
+      if (state.lastSavedBug.screenshotIds) {
+        for (const ssId of state.lastSavedBug.screenshotIds) {
+          const ss = await ScreenshotStore.getById(ssId);
+          if (ss) screenshots.push(ss);
+        }
+      }
+
+      await MarkdownExport.copyJiraMarkup(state.lastSavedBug, screenshots);
 
       // Show feedback
-      const origText = dom.copyJiraBtn.innerHTML;
       dom.copyJiraBtn.innerHTML = `
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
         Copied!`;
       setTimeout(() => {
+        dom.copyJiraBtn.disabled = false;
         dom.copyJiraBtn.innerHTML = origText;
       }, 2000);
     } catch (err) {
       console.error("Jira markup copy failed:", err);
+      dom.copyJiraBtn.disabled = false;
+      dom.copyJiraBtn.innerHTML = origText;
     }
   }
+
 
   // ══════════════════════════════════════════════════════════════════════
   //  RESET

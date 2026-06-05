@@ -315,17 +315,27 @@ import { MarkdownExport } from '../export/markdown-export.js';
 
   async function handleJiraExport() {
     if (!currentBug) return;
+    const origHtml = dom.btnExportJira.innerHTML;
+    dom.btnExportJira.innerHTML = "Copying...";
+    dom.btnExportJira.disabled = true;
     try {
-      await MarkdownExport.copyJiraMarkup(currentBug);
-      const origHtml = dom.btnExportJira.innerHTML;
+      const screenshots = [];
+      for (const id of currentBug.screenshotIds) {
+        const ss = await ScreenshotStore.getById(id);
+        if (ss) screenshots.push(ss);
+      }
+      await MarkdownExport.copyJiraMarkup(currentBug, screenshots);
       dom.btnExportJira.innerHTML = "Copied!";
-      setTimeout(() => { dom.btnExportJira.innerHTML = origHtml; }, 2000);
+      setTimeout(() => { dom.btnExportJira.innerHTML = origHtml; dom.btnExportJira.disabled = false; }, 2000);
       await markExported();
     } catch (e) {
       console.error(e);
-      alert("Failed to copy Jira markup.");
+      dom.btnExportJira.innerHTML = origHtml;
+      dom.btnExportJira.disabled = false;
+      alert("Failed to copy Jira format.");
     }
   }
+
 
   async function markExported() {
     if (!currentBug.exported) {
