@@ -1,7 +1,8 @@
 /**
- * editor.js — Screenshot annotation editor using Fabric.js.
+ * editor.js — Screenshot annotation editor using Fabric.js (Stage 2).
  * Opens as a full tab. Receives screenshotId via URL param.
- * Tools: Select, Text, Rectangle, Arrow, Color Picker, Undo, Delete.
+ * Tools: Select, Text, Rectangle, Arrow, Color Picker, Stroke Slider, Undo/Redo, Delete, Clear All.
+ * Shift-drag: constrain rects→squares, arrows→45° angles.
  * Save exports canvas as PNG + saves fabric JSON back to IndexedDB.
  */
 
@@ -11,26 +12,36 @@
   let screenshotId = null;
   let currentTool = "select";
   let currentColor = "#f43f5e";
+  let currentStrokeWidth = 3;
   let isDrawing = false;
   let drawStartPoint = null;
   let activeShape = null;
   let undoStack = [];
+  let redoStack = [];
   let originalImageDataUrl = null;
+  let isShiftDown = false;
 
   // ── DOM References ─────────────────────────────────────────────────────
   const $ = (sel) => document.querySelector(sel);
 
   const dom = {
-    canvasEl:       $("#editor-canvas"),
-    canvasArea:     $("#canvas-area"),
-    canvasWrapper:  $("#canvas-wrapper"),
-    loadingOverlay: $("#loading-overlay"),
-    saveBtn:        $("#btn-save"),
-    cancelBtn:      $("#btn-cancel"),
-    undoBtn:        $("#tool-undo"),
-    deleteBtn:      $("#tool-delete"),
-    colorPicker:    $("#color-picker"),
-    colorSwatch:    $("#color-swatch"),
+    canvasEl:        $("#editor-canvas"),
+    canvasArea:      $("#canvas-area"),
+    canvasWrapper:   $("#canvas-wrapper"),
+    loadingOverlay:  $("#loading-overlay"),
+    saveBtn:         $("#btn-save"),
+    cancelBtn:       $("#btn-cancel"),
+    undoBtn:         $("#tool-undo"),
+    redoBtn:         $("#tool-redo"),
+    deleteBtn:       $("#tool-delete"),
+    clearAllBtn:     $("#tool-clear-all"),
+    colorPicker:     $("#color-picker"),
+    colorSwatch:     $("#color-swatch"),
+    strokeSlider:    $("#stroke-slider"),
+    strokeValue:     $("#stroke-value"),
+    confirmOverlay:  $("#confirm-overlay"),
+    confirmCancel:   $("#confirm-cancel"),
+    confirmClear:    $("#confirm-clear"),
   };
 
   const toolButtons = document.querySelectorAll(".tool-btn[data-tool]");
@@ -71,14 +82,15 @@
     return new Promise((resolve) => {
       const img = new Image();
       img.onload = () => {
-        // Calculate canvas dimensions to fit the viewport
-        const maxW = dom.canvasArea.clientWidth - 80;
-        const maxH = dom.canvasArea.clientHeight - 40;
+        // Allow scrolling for large screenshots — fit but don't shrink below viewport
+        const areaW = dom.canvasArea.clientWidth - 80;
+        const areaH = dom.canvasArea.clientHeight - 40;
         let w = img.width;
         let h = img.height;
 
-        if (w > maxW || h > maxH) {
-          const ratio = Math.min(maxW / w, maxH / h);
+        // Scale down only if larger than viewport
+        if (w > areaW || h > areaH) {
+          const ratio = Math.min(areaW / w, areaH / h);
           w = Math.floor(w * ratio);
           h = Math.floor(h * ratio);
         }
@@ -120,7 +132,6 @@
   }
 
   function restoreFabricObjects(fabricJson) {
-    // Restore only the objects, not the background
     const objects = fabricJson.objects || [];
     fabric.util.enlivenObjects(objects, (enlivenedObjects) => {
       enlivenedObjects.forEach((obj) => {
@@ -151,16 +162,61 @@
           active.set("fill", currentColor);
         } else {
           active.set("stroke", currentColor);
+          // For groups (arrows), update children
+          if (active.type === "group") {
+            active.forEachObject((child) => {
+              if (child.type === "line") child.set("stroke", currentColor);
+              if (child.type === "triangle") child.set("fill", currentColor);
+            });
+          }
         }
         canvas.renderAll();
       }
     });
 
-    // Undo
+    // Stroke thickness slider
+    dom.strokeSlider.addEventListener("input", (e) => {
+      currentStrokeWidth = parseInt(e.target.value, 10);
+      dom.strokeValue.textContent = `${currentStrokeWidth}px`;
+
+      // Update selected object stroke
+      const active = canvas.getActiveObject();
+      if (active) {
+        if (active.type !== "i-text" && active.type !== "textbox") {
+          active.set("strokeWidth", currentStrokeWidth);
+          if (active.type === "group") {
+            active.forEachObject((child) => {
+              if (child.type === "line") child.set("strokeWidth", currentStrokeWidth);
+            });
+          }
+          canvas.renderAll();
+        }
+      }
+    });
+
+    // Undo / Redo
     dom.undoBtn.addEventListener("click", undo);
+    dom.redoBtn.addEventListener("click", redo);
 
     // Delete selected
     dom.deleteBtn.addEventListener("click", deleteSelected);
+
+    // Clear all
+    dom.clearAllBtn.addEventListener("click", () => {
+      dom.confirmOverlay.classList.remove("hidden");
+    });
+    dom.confirmCancel.addEventListener("click", () => {
+      dom.confirmOverlay.classList.add("hidden");
+    });
+    dom.confirmClear.addEventListener("click", () => {
+      clearAllAnnotations();
+      dom.confirmOverlay.classList.add("hidden");
+    });
+    dom.confirmOverlay.addEventListener("click", (e) => {
+      if (e.target === dom.confirmOverlay) {
+        dom.confirmOverlay.classList.add("hidden");
+      }
+    });
 
     // Save
     dom.saveBtn.addEventListener("click", saveAndClose);
@@ -231,7 +287,7 @@
         height: 0,
         fill: "transparent",
         stroke: currentColor,
-        strokeWidth: 3,
+        strokeWidth: currentStrokeWidth,
         strokeUniform: true,
         rx: 4,
         ry: 4,
@@ -253,23 +309,38 @@
     const pointer = canvas.getPointer(opt.e);
 
     if (currentTool === "rect") {
-      const left = Math.min(drawStartPoint.x, pointer.x);
-      const top = Math.min(drawStartPoint.y, pointer.y);
-      const width = Math.abs(pointer.x - drawStartPoint.x);
-      const height = Math.abs(pointer.y - drawStartPoint.y);
+      let dx = pointer.x - drawStartPoint.x;
+      let dy = pointer.y - drawStartPoint.y;
+
+      // Shift-drag constrains to square
+      if (isShiftDown) {
+        const side = Math.max(Math.abs(dx), Math.abs(dy));
+        dx = dx >= 0 ? side : -side;
+        dy = dy >= 0 ? side : -side;
+      }
+
+      const left = Math.min(drawStartPoint.x, drawStartPoint.x + dx);
+      const top = Math.min(drawStartPoint.y, drawStartPoint.y + dy);
+      const width = Math.abs(dx);
+      const height = Math.abs(dy);
 
       activeShape.set({ left, top, width, height });
       canvas.renderAll();
     }
 
     if (currentTool === "arrow") {
+      let endX = pointer.x;
+      let endY = pointer.y;
+
+      // Shift-drag constrains to 45° angles
+      if (isShiftDown) {
+        const snapped = snapTo45(drawStartPoint.x, drawStartPoint.y, endX, endY);
+        endX = snapped.x;
+        endY = snapped.y;
+      }
+
       canvas.remove(activeShape);
-      activeShape = createArrow(
-        drawStartPoint.x,
-        drawStartPoint.y,
-        pointer.x,
-        pointer.y
-      );
+      activeShape = createArrow(drawStartPoint.x, drawStartPoint.y, endX, endY);
       canvas.add(activeShape);
       canvas.renderAll();
     }
@@ -277,23 +348,34 @@
 
   function onMouseUp() {
     if (!isDrawing) return;
-
     isDrawing = false;
 
     if (activeShape) {
-      // Make the shape selectable after creation
       activeShape.set({ selectable: true, evented: true });
       canvas.setActiveObject(activeShape);
       activeShape = null;
 
-      // Save state
       saveUndoState();
-
-      // Switch back to select mode
       setTool("select");
     }
 
     drawStartPoint = null;
+  }
+
+  // ── Snap to 45° Helper ─────────────────────────────────────────────────
+  function snapTo45(x1, y1, x2, y2) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const angle = Math.atan2(dy, dx);
+    const dist = Math.sqrt(dx * dx + dy * dy);
+
+    // Snap to nearest 45° increment
+    const snappedAngle = Math.round(angle / (Math.PI / 4)) * (Math.PI / 4);
+
+    return {
+      x: x1 + dist * Math.cos(snappedAngle),
+      y: y1 + dist * Math.sin(snappedAngle),
+    };
   }
 
   // ── Shape Creators ─────────────────────────────────────────────────────
@@ -301,7 +383,7 @@
     const text = new fabric.IText("Bug note", {
       left: pointer.x,
       top: pointer.y,
-      fontFamily: "Inter, Arial, sans-serif",
+      fontFamily: "'Segoe UI', Arial, sans-serif",
       fontSize: 16,
       fill: currentColor,
       fontWeight: "600",
@@ -325,12 +407,13 @@
   }
 
   function createArrow(x1, y1, x2, y2) {
-    const headLen = 14;
+    const headLen = 10 + currentStrokeWidth * 2;
     const angle = Math.atan2(y2 - y1, x2 - x1);
 
+    // Custom arrow path for proper arrowhead
     const line = new fabric.Line([x1, y1, x2, y2], {
       stroke: currentColor,
-      strokeWidth: 3,
+      strokeWidth: currentStrokeWidth,
       selectable: false,
       evented: false,
     });
@@ -356,21 +439,43 @@
     return group;
   }
 
-  // ── Undo ───────────────────────────────────────────────────────────────
+  // ── Undo / Redo ────────────────────────────────────────────────────────
   function saveUndoState() {
     const json = canvas.toJSON();
-    undoStack.push(JSON.stringify(json));
-    // Limit stack size
-    if (undoStack.length > 50) undoStack.shift();
+    const state = JSON.stringify(json);
+
+    // Don't push duplicate states
+    if (undoStack.length > 0 && undoStack[undoStack.length - 1] === state) {
+      return;
+    }
+
+    undoStack.push(state);
+    // Clear redo stack on new action
+    redoStack = [];
+
+    // Limit stack size to 30
+    if (undoStack.length > 30) undoStack.shift();
   }
 
   function undo() {
-    if (undoStack.length <= 1) return; // Keep at least the initial state
+    if (undoStack.length <= 1) return;
 
-    undoStack.pop(); // Remove current state
+    const currentState = undoStack.pop();
+    redoStack.push(currentState);
+
     const prevState = undoStack[undoStack.length - 1];
-
     canvas.loadFromJSON(prevState, () => {
+      canvas.renderAll();
+    });
+  }
+
+  function redo() {
+    if (redoStack.length === 0) return;
+
+    const nextState = redoStack.pop();
+    undoStack.push(nextState);
+
+    canvas.loadFromJSON(nextState, () => {
       canvas.renderAll();
     });
   }
@@ -391,9 +496,21 @@
     saveUndoState();
   }
 
+  // ── Clear All Annotations ──────────────────────────────────────────────
+  function clearAllAnnotations() {
+    // Remove all objects except background
+    const objects = canvas.getObjects().slice(); // copy
+    objects.forEach((obj) => canvas.remove(obj));
+    canvas.discardActiveObject();
+    canvas.renderAll();
+    saveUndoState();
+  }
+
   // ── Keyboard Shortcuts ─────────────────────────────────────────────────
   function bindKeyboard() {
     document.addEventListener("keydown", (e) => {
+      if (e.key === "Shift") isShiftDown = true;
+
       // Ignore if typing in a text object
       if (canvas && canvas.getActiveObject() &&
           canvas.getActiveObject().isEditing) {
@@ -405,16 +522,32 @@
         deleteSelected();
       }
 
+      // Ctrl+Z = Undo, Ctrl+Shift+Z = Redo
       if ((e.ctrlKey || e.metaKey) && e.key === "z") {
         e.preventDefault();
         undo();
       }
+      if ((e.ctrlKey || e.metaKey) && (e.key === "Z" || (e.key === "z" && e.shiftKey))) {
+        e.preventDefault();
+        redo();
+      }
+      // Also support Ctrl+Y for redo
+      if ((e.ctrlKey || e.metaKey) && e.key === "y") {
+        e.preventDefault();
+        redo();
+      }
 
       // Tool shortcuts
-      if (e.key === "v" || e.key === "V") setTool("select");
-      if (e.key === "t" || e.key === "T") setTool("text");
-      if (e.key === "r" || e.key === "R") setTool("rect");
-      if (e.key === "a" || e.key === "A") setTool("arrow");
+      if (!e.ctrlKey && !e.metaKey) {
+        if (e.key === "v" || e.key === "V") setTool("select");
+        if (e.key === "t" || e.key === "T") setTool("text");
+        if (e.key === "r" || e.key === "R") setTool("rect");
+        if (e.key === "a" || e.key === "A") setTool("arrow");
+      }
+    });
+
+    document.addEventListener("keyup", (e) => {
+      if (e.key === "Shift") isShiftDown = false;
     });
   }
 

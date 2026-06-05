@@ -1,7 +1,8 @@
 /**
- * content.js — Injected into every page at document_start.
+ * content.js — Injected into every page at document_start (Stage 2).
  * Wraps console.error, console.warn, console.info to capture logs.
- * Buffers last 50 entries. Responds to GET_CONSOLE_LOGS messages.
+ * Buffers last 50 entries. Responds to GET_CONSOLE_LOGS / CLEAR_CONSOLE_LOGS.
+ * Detects SPA navigation via popstate + pushState/replaceState monkey-patching.
  */
 
 (() => {
@@ -16,6 +17,7 @@
     const original = console[level].bind(console);
     console[level] = function (...args) {
       // Capture the log entry
+      const sourceInfo = getSource();
       const entry = {
         level,
         message: args
@@ -27,7 +29,8 @@
             }
           })
           .join(" "),
-        source: getSource(),
+        source: sourceInfo.source,
+        lineNumber: sourceInfo.lineNumber,
         timestamp: new Date().toISOString(),
       };
       logBuffer.push(entry);
@@ -47,10 +50,16 @@
       // Skip the first two lines (Error + wrapConsole wrapper)
       const lines = stack.split("\n");
       const callerLine = lines[3] || lines[2] || "";
-      const match = callerLine.match(/(?:at\s+)?(.+:\d+:\d+)/);
-      return match ? match[1].trim() : "unknown";
+      const match = callerLine.match(/(?:at\s+)?(.+):(\d+):\d+/);
+      if (match) {
+        return {
+          source: match[1].trim(),
+          lineNumber: parseInt(match[2], 10),
+        };
+      }
+      return { source: "unknown", lineNumber: null };
     } catch {
-      return "unknown";
+      return { source: "unknown", lineNumber: null };
     }
   }
 
@@ -59,16 +68,39 @@
   wrapConsole("warn");
   wrapConsole("info");
 
-  // Clear buffer on navigation
+  // ── Clear buffer on navigation ─────────────────────────────────────────
   window.addEventListener("beforeunload", () => {
     logBuffer.length = 0;
   });
 
-  // Respond to messages from popup / background
+  // ── SPA navigation detection ───────────────────────────────────────────
+  // Detect pushState / replaceState for SPA navigation
+  function wrapHistoryMethod(method) {
+    const original = history[method].bind(history);
+    history[method] = function (...args) {
+      logBuffer.length = 0;
+      return original.apply(history, args);
+    };
+  }
+
+  wrapHistoryMethod("pushState");
+  wrapHistoryMethod("replaceState");
+
+  // Also detect back/forward via popstate
+  window.addEventListener("popstate", () => {
+    logBuffer.length = 0;
+  });
+
+  // ── Message handling ───────────────────────────────────────────────────
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (message.type === "GET_CONSOLE_LOGS") {
       sendResponse({ logs: logBuffer.slice() });
-      return true; // keep the message channel open for async
+      return true;
+    }
+    if (message.type === "CLEAR_CONSOLE_LOGS") {
+      logBuffer.length = 0;
+      sendResponse({ ok: true });
+      return true;
     }
   });
 })();

@@ -1,5 +1,5 @@
 /* ──────────────────────────────────────────────────────────────
-   Screenshot Editor — Premium Dark Theme
+   Screenshot Editor — Premium Dark Theme (Stage 2)
    ────────────────────────────────────────────────────────────── */
 
 /* Font: Uses system font stack — no CDN calls per spec */
@@ -23,11 +23,16 @@
   --accent-hover: #8f72ff;
   --accent-glow: rgba(124, 92, 252, 0.25);
 
+  --danger: #f43f5e;
+  --danger-glow: rgba(244, 63, 94, 0.2);
+
   --radius-sm: 6px;
   --radius-md: 10px;
+  --radius-lg: 14px;
 
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
   --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.5);
 
   --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -57,6 +62,7 @@ body {
   display: flex;
   flex-direction: column;
   height: 100vh;
+  position: relative;
 }
 
 /* ── Toolbar ───────────────────────────────────────────────── */
@@ -133,6 +139,11 @@ body {
   box-shadow: 0 2px 8px rgba(124, 92, 252, 0.4);
 }
 
+.tool-btn-danger:hover {
+  background: rgba(244, 63, 94, 0.15);
+  color: var(--danger);
+}
+
 .toolbar-divider {
   width: 1px;
   height: 24px;
@@ -170,6 +181,51 @@ body {
   cursor: pointer;
   left: 0;
   top: 0;
+}
+
+/* ── Stroke Thickness Slider ──────────────────────────────── */
+.stroke-slider-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px;
+}
+
+.stroke-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 60px;
+  height: 4px;
+  background: var(--border-default);
+  border-radius: 2px;
+  outline: none;
+  cursor: pointer;
+}
+
+.stroke-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+  cursor: pointer;
+  border: 2px solid var(--bg-secondary);
+  box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+  transition: all var(--transition-fast);
+}
+
+.stroke-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.2);
+  box-shadow: 0 0 0 3px var(--accent-glow);
+}
+
+.stroke-value {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-muted);
+  min-width: 22px;
+  text-align: center;
 }
 
 /* ── Toolbar Actions ───────────────────────────────────────── */
@@ -220,6 +276,17 @@ body {
   border-color: var(--border-focus);
 }
 
+.btn-danger {
+  background: linear-gradient(135deg, #f43f5e, #e11d48);
+  color: white;
+  box-shadow: 0 2px 8px var(--danger-glow);
+}
+.btn-danger:hover {
+  background: linear-gradient(135deg, #fb7185, #f43f5e);
+  box-shadow: 0 4px 16px var(--danger-glow);
+  transform: translateY(-1px);
+}
+
 /* ── Canvas Area ───────────────────────────────────────────── */
 .canvas-area {
   flex: 1;
@@ -227,7 +294,7 @@ body {
   align-items: center;
   justify-content: center;
   background: var(--bg-primary);
-  overflow: hidden;
+  overflow: auto;
   position: relative;
 
   /* Subtle grid background */
@@ -241,6 +308,8 @@ body {
   box-shadow: var(--shadow-md), 0 0 60px rgba(0,0,0,0.5);
   border-radius: 4px;
   overflow: hidden;
+  margin: 20px;
+  flex-shrink: 0;
 }
 
 .canvas-wrapper canvas {
@@ -280,8 +349,77 @@ body {
   font-size: 13px;
 }
 
+/* ── Confirm Dialog Overlay ────────────────────────────────── */
+.confirm-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 15, 20, 0.85);
+  backdrop-filter: blur(6px);
+  z-index: 100;
+  animation: fadeIn 0.2s ease;
+}
+
+.confirm-overlay.hidden {
+  display: none;
+}
+
+.confirm-dialog {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  padding: 28px 32px;
+  max-width: 380px;
+  text-align: center;
+  box-shadow: var(--shadow-lg);
+  animation: scaleIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.confirm-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: rgba(244, 63, 94, 0.1);
+  color: var(--danger);
+  margin-bottom: 14px;
+}
+
+.confirm-dialog h3 {
+  font-size: 16px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.confirm-dialog p {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+  margin-bottom: 20px;
+}
+
+.confirm-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+}
+
 /* ── Animations ────────────────────────────────────────────── */
 @keyframes spin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes scaleIn {
+  from { opacity: 0; transform: scale(0.85); }
+  to { opacity: 1; transform: scale(1); }
 }

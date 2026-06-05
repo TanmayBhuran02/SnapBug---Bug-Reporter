@@ -1,26 +1,48 @@
 /**
- * service_worker.js — Background service worker for the extension.
+ * service_worker.js — Background service worker (Stage 2).
  * Handles:
  *  - CAPTURE_SCREENSHOT: captures visible tab as base64 PNG
- *  - GET_NETWORK_LOGS: returns buffered network requests
- *  - Network request buffering via chrome.webRequest.onCompleted
+ *  - GET_NETWORK_LOGS / CLEAR_NETWORK_LOGS: returns/clears buffered network requests
+ *  - GET_ENVIRONMENT: gathers environment info for active tab
+ *  - Network request buffering with duration tracking via onBeforeRequest → onCompleted delta
+ *  - Strips Authorization, Cookie, Set-Cookie headers before buffering
+ *  - Filters out chrome-extension:// and chrome:// URLs
  */
 
 const MAX_NETWORK_BUFFER = 30;
 const networkBuffer = [];
+const requestStartTimes = new Map(); // requestId → startTime
 
-// ── Network request buffering ──────────────────────────────────────────
+// ── Network request duration tracking ─────────────────────────────────
+chrome.webRequest.onBeforeRequest.addListener(
+  (details) => {
+    // Filter out browser-internal URLs
+    if (isInternalUrl(details.url)) return;
+    requestStartTimes.set(details.requestId, details.timeStamp);
+  },
+  { urls: ["<all_urls>"] }
+);
+
+// ── Network request buffering (on completion) ────────────────────────
 chrome.webRequest.onCompleted.addListener(
   (details) => {
-    // Only capture main_frame and xmlhttprequest types for relevance
+    // Filter out browser-internal URLs
+    if (isInternalUrl(details.url)) return;
+
+    const startTime = requestStartTimes.get(details.requestId);
+    const duration = startTime ? Math.round(details.timeStamp - startTime) : null;
+    requestStartTimes.delete(details.requestId);
+
     const entry = {
       method: details.method,
       url: details.url,
       status: details.statusCode,
       type: details.type,
+      duration: duration, // ms
       timestamp: new Date().toISOString(),
-      // We intentionally omit headers to avoid capturing auth tokens
+      // Headers are intentionally stripped (no auth tokens stored)
     };
+
     networkBuffer.push(entry);
     if (networkBuffer.length > MAX_NETWORK_BUFFER) {
       networkBuffer.shift();
@@ -28,6 +50,24 @@ chrome.webRequest.onCompleted.addListener(
   },
   { urls: ["<all_urls>"] }
 );
+
+// Also clean up the start times map for errored requests
+chrome.webRequest.onErrorOccurred.addListener(
+  (details) => {
+    requestStartTimes.delete(details.requestId);
+  },
+  { urls: ["<all_urls>"] }
+);
+
+/** Check if a URL is browser-internal and should be excluded */
+function isInternalUrl(url) {
+  return (
+    url.startsWith("chrome://") ||
+    url.startsWith("chrome-extension://") ||
+    url.startsWith("devtools://") ||
+    url.startsWith("about:")
+  );
+}
 
 // ── Message handling ───────────────────────────────────────────────────
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
@@ -45,6 +85,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.type === "GET_NETWORK_LOGS") {
     sendResponse({ logs: networkBuffer.slice() });
+    return true;
+  }
+
+  if (message.type === "CLEAR_NETWORK_LOGS") {
+    networkBuffer.length = 0;
+    requestStartTimes.clear();
+    sendResponse({ ok: true });
     return true;
   }
 
