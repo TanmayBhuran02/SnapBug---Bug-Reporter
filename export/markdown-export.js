@@ -117,5 +117,57 @@ const MarkdownExport = (() => {
     return str.charAt(0).toUpperCase() + str.slice(1);
   }
 
-  return { copyMarkdown, generateMarkdown };
+  function generateJiraMarkup(bug) {
+    const lines = [];
+    const dateStr = new Date(bug.createdAt).toLocaleString();
+
+    lines.push(`h1. 🐛 Bug Report: ${bug.title}`);
+    lines.push("");
+
+    lines.push(`|| Field || Value ||`);
+    lines.push(`| *ID* | ${bug.id.substring(0, 8)} |`);
+    lines.push(`| *Severity* | ${capitalize(bug.severity)} |`);
+    lines.push(`| *Priority* | ${(bug.priority || "P3").toUpperCase()} |`);
+    lines.push(`| *Reported* | ${dateStr} |`);
+    lines.push("");
+
+    if (bug.description) {
+      lines.push(`h2. Description`);
+      lines.push(bug.description);
+      lines.push("");
+    }
+
+    if (bug.stepsToReproduce && bug.stepsToReproduce.length > 0) {
+      lines.push(`h2. Steps to Reproduce`);
+      bug.stepsToReproduce.forEach((s, i) => {
+        const text = typeof s === "object" ? s.step : s;
+        if (text && text.trim()) lines.push(`# ${text}`);
+      });
+      lines.push("");
+    }
+
+    if (bug.environment) {
+      const env = bug.environment;
+      lines.push(`h2. Environment`);
+      lines.push(`|| Property || Value ||`);
+      if (env.url) lines.push(`| *URL* | ${env.url} |`);
+      if (env.pageTitle) lines.push(`| *Page* | ${env.pageTitle} |`);
+      if (env.browser) lines.push(`| *Browser* | ${env.browser} |`);
+      if (env.os) lines.push(`| *OS* | ${env.os} |`);
+      if (env.screenResolution) lines.push(`| *Screen* | ${env.screenResolution} |`);
+      if (env.viewport) lines.push(`| *Viewport* | ${env.viewport} |`);
+      lines.push("");
+    }
+
+    return lines.join("\n");
+  }
+
+  async function copyJiraMarkup(bug) {
+    const jira = generateJiraMarkup(bug);
+    await navigator.clipboard.writeText(jira);
+  }
+
+  return { copyMarkdown, generateMarkdown, copyJiraMarkup, generateJiraMarkup };
 })();
+
+export { MarkdownExport };

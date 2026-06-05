@@ -1,15 +1,16 @@
 /**
- * editor.js — Screenshot annotation editor using Fabric.js (Stage 2).
+ * editor.js — Screenshot annotation editor using Fabric.js (Stage 3).
  * Opens as a full tab. Receives screenshotId via URL param.
  * Tools: Select, Text, Rectangle, Arrow, Color Picker, Stroke Slider, Undo/Redo, Delete, Clear All.
  * Shift-drag: constrain rects→squares, arrows→45° angles.
  * Save exports canvas as PNG + saves fabric JSON back to IndexedDB.
  */
 
-(() => {
-  // ── State ──────────────────────────────────────────────────────────────
-  let canvas = null;
-  let screenshotId = null;
+import { ScreenshotStore } from '../storage/screenshot-store.js';
+
+// ── State ──────────────────────────────────────────────────────────────
+let canvas = null;
+let screenshotId = null;
   let currentTool = "select";
   let currentColor = "#f43f5e";
   let currentStrokeWidth = 3;
@@ -539,6 +540,10 @@
 
       // Tool shortcuts
       if (!e.ctrlKey && !e.metaKey) {
+        if (e.key === "Escape") {
+          canvas.discardActiveObject();
+          canvas.renderAll();
+        }
         if (e.key === "v" || e.key === "V") setTool("select");
         if (e.key === "t" || e.key === "T") setTool("text");
         if (e.key === "r" || e.key === "R") setTool("rect");
@@ -611,6 +616,12 @@
   `;
   document.head.appendChild(style);
 
+  // ── Cleanup ────────────────────────────────────────────────────────────
+  window.addEventListener("beforeunload", () => {
+    if (canvas) {
+      canvas.dispose();
+    }
+  });
+
   // ── Boot ───────────────────────────────────────────────────────────────
   document.addEventListener("DOMContentLoaded", init);
-})();

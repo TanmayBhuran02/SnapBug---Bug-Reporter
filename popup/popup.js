@@ -1,14 +1,12 @@
 /**
- * popup.js — Main popup logic for the Bug Reporter extension (Stage 2).
- * Features: screenshot capture/tray with drag-reorder, 10-cap, counter, bulk delete,
- * enhanced steps (Enter/Backspace/paste-split/drag-reorder),
- * expandable/deselectable log entries, clear logs, zero-logs hide,
- * PDF export, markdown copy, auto-purge, settings.
+ * popup.js — Main popup logic for the Bug Reporter extension (Stage 3).
  */
 
-(() => {
-  // ── Constants ──────────────────────────────────────────────────────────
-  const MAX_SCREENSHOTS = 10;
+import { MAX_SCREENSHOTS } from '../lib/constants.js';
+import { BugStore } from '../storage/bug-store.js';
+import { ScreenshotStore } from '../storage/screenshot-store.js';
+import { PdfExport } from '../export/pdf-export.js';
+import { MarkdownExport } from '../export/markdown-export.js';
 
   // ── State ──────────────────────────────────────────────────────────────
   const state = {
@@ -34,6 +32,8 @@
     descInput:         $("#bug-description"),
     severitySelect:    $("#bug-severity"),
     prioritySelect:    $("#bug-priority"),
+    tagsInput:         $("#bug-tags"),
+    tagSuggestions:    $("#tag-suggestions"),
     stepsContainer:    $("#steps-container"),
     addStepBtn:        $("#btn-add-step"),
     stepWarning:       $("#step-warning"),
@@ -55,7 +55,9 @@
     closeBtn:          $("#btn-close"),
     downloadPdfBtn:    $("#btn-download-pdf"),
     copyMarkdownBtn:   $("#btn-copy-markdown"),
+    copyJiraBtn:       $("#btn-copy-jira"),
     settingsBtn:       $("#btn-settings"),
+    myReportsBtn:      $("#btn-my-reports"),
     settingsOverlay:   $("#settings-overlay"),
     closeSettingsBtn:  $("#btn-close-settings"),
     autoPurgeToggle:   $("#setting-autopurge"),
@@ -66,13 +68,30 @@
 
   // ── Initialization ─────────────────────────────────────────────────────
   async function init() {
-    bindEvents();
-    await loadSettings();
-    await runAutoPurge();
-    await fetchLogs();
-    await fetchEnvironment();
-    validateForm();
-    updateScreenshotCounter();
+    // Block chrome:// URLs immediately
+    chrome.tabs.query({ active: true, currentWindow: true }, async (tabs) => {
+      const tab = tabs[0];
+      if (tab && (tab.url.startsWith("chrome://") || tab.url.startsWith("chrome-extension://"))) {
+        document.body.innerHTML = `
+          <div style="padding:40px;text-align:center;color:#6b7280;font-family:sans-serif;">
+            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-bottom:16px;">
+              <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+            </svg>
+            <h2 style="color:#111827;font-size:18px;margin-bottom:8px;">Cannot run here</h2>
+            <p style="font-size:14px;">Bug Reporter cannot run on Chrome internal pages. Navigate to a web page first.</p>
+          </div>
+        `;
+        return;
+      }
+      bindEvents();
+      await loadSettings();
+      await runAutoPurge();
+      await fetchLogs();
+      await fetchEnvironment();
+      await populateTags();
+      validateForm();
+      updateScreenshotCounter();
+    });
   }
 
   // ── Event Binding ──────────────────────────────────────────────────────
@@ -109,11 +128,17 @@
     dom.closeBtn.addEventListener("click", () => window.close());
     dom.downloadPdfBtn.addEventListener("click", handleDownloadPdf);
     dom.copyMarkdownBtn.addEventListener("click", handleCopyMarkdown);
+    dom.copyJiraBtn.addEventListener("click", handleCopyJira);
+
+    // My Reports
+    dom.myReportsBtn.addEventListener("click", () => {
+      chrome.tabs.create({ url: chrome.runtime.getURL("reports/reports.html") });
+    });
 
     // Settings
-    dom.settingsBtn.addEventListener("click", () =>
-      dom.settingsOverlay.classList.remove("hidden")
-    );
+    dom.settingsBtn.addEventListener("click", () => {
+      chrome.tabs.create({ url: chrome.runtime.getURL("settings/settings.html") });
+    });
     dom.closeSettingsBtn.addEventListener("click", () =>
       dom.settingsOverlay.classList.add("hidden")
     );
@@ -746,12 +771,17 @@
       const includedConsoleLogs = state.consoleLogs.filter((l) => !state.excludedLogIds.has(l._id));
       const includedNetworkLogs = state.networkLogs.filter((l) => !state.excludedLogIds.has(l._id));
 
+      // Parse tags
+      const rawTags = dom.tagsInput.value.split(",").map(t => t.trim()).filter(Boolean);
+      const uniqueTags = [...new Set(rawTags)];
+
       const bugData = {
         title: dom.titleInput.value.trim(),
         description: dom.descInput.value.trim(),
         stepsToReproduce: steps,
         severity: dom.severitySelect.value,
         priority: dom.prioritySelect.value,
+        tags: uniqueTags,
         screenshotIds,
         environment: state.environment,
         consoleLogs: includedConsoleLogs,
@@ -771,6 +801,11 @@
 
       // Store for export buttons
       state.lastSavedBug = bug;
+
+      // Update global tags list
+      if (uniqueTags.length > 0) {
+        await BugStore.addGlobalTags(uniqueTags);
+      }
 
       // Show success overlay
       dom.successOverlay.classList.remove("hidden");
@@ -837,6 +872,25 @@
     }
   }
 
+  async function handleCopyJira() {
+    if (!state.lastSavedBug) return;
+
+    try {
+      await MarkdownExport.copyJiraMarkup(state.lastSavedBug);
+
+      // Show feedback
+      const origText = dom.copyJiraBtn.innerHTML;
+      dom.copyJiraBtn.innerHTML = `
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+        Copied!`;
+      setTimeout(() => {
+        dom.copyJiraBtn.innerHTML = origText;
+      }, 2000);
+    } catch (err) {
+      console.error("Jira markup copy failed:", err);
+    }
+  }
+
   // ══════════════════════════════════════════════════════════════════════
   //  RESET
   // ══════════════════════════════════════════════════════════════════════
@@ -846,6 +900,7 @@
 
     dom.titleInput.value = "";
     dom.descInput.value = "";
+    dom.tagsInput.value = "";
     dom.severitySelect.value = "medium";
     dom.prioritySelect.value = "p3";
 
@@ -882,6 +937,12 @@
 
     fetchLogs();
     fetchEnvironment();
+    populateTags();
+  }
+
+  async function populateTags() {
+    const tags = await BugStore.getAllTags();
+    dom.tagSuggestions.innerHTML = tags.map(t => `<option value="${t}">`).join("");
   }
 
   // ══════════════════════════════════════════════════════════════════════
@@ -891,25 +952,36 @@
   async function loadSettings() {
     try {
       const result = await chrome.storage.sync.get("settings");
-      const settings = result.settings || { autoPurge: true };
-      dom.autoPurgeToggle.checked = settings.autoPurge;
+      const settings = result.settings || { autoPurgeDays: 30, defaultSeverity: "medium", defaultPriority: "p3" };
+      
+      if (settings.defaultSeverity) dom.severitySelect.value = settings.defaultSeverity;
+      if (settings.defaultPriority) dom.prioritySelect.value = settings.defaultPriority;
+      
+      // we don't need to check autoPurgeToggle here anymore since we moved settings to a new page,
+      // but let's keep it if dom.autoPurgeToggle still exists in popup DOM.
+      if (dom.autoPurgeToggle) {
+        dom.autoPurgeToggle.checked = settings.autoPurgeDays !== "never";
+      }
     } catch {
-      dom.autoPurgeToggle.checked = true;
+      dom.severitySelect.value = "medium";
+      dom.prioritySelect.value = "p3";
     }
   }
 
   async function saveSettings() {
-    const settings = { autoPurge: dom.autoPurgeToggle.checked };
-    await chrome.storage.sync.set({ settings });
+    // This is handled in settings.js now, but keep stub for older code.
   }
 
   async function runAutoPurge() {
     try {
       const result = await chrome.storage.sync.get("settings");
-      const settings = result.settings || { autoPurge: true };
-      if (!settings.autoPurge) return;
+      const settings = result.settings || { autoPurgeDays: 30 };
+      if (settings.autoPurgeDays === "never" || !settings.autoPurgeDays) return;
 
-      const { count, purgedBugIds } = await BugStore.purgeOlderThan(30);
+      const days = parseInt(settings.autoPurgeDays, 10);
+      if (isNaN(days)) return;
+
+      const { count, purgedBugIds } = await BugStore.purgeOlderThan(days);
 
       for (const bugId of purgedBugIds) {
         await ScreenshotStore.removeByBugId(bugId);
@@ -969,9 +1041,10 @@
   style.textContent = `
     @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
     .spinning { animation: spin 0.8s linear infinite; }
+    .capturing svg { animation: spin 1s linear infinite; }
   `;
   document.head.appendChild(style);
 
   // ── Boot ───────────────────────────────────────────────────────────────
   document.addEventListener("DOMContentLoaded", init);
-})();
+

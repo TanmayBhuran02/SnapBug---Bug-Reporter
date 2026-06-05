@@ -5,8 +5,10 @@
  * Detects SPA navigation via popstate + pushState/replaceState monkey-patching.
  */
 
-(() => {
-  const MAX_BUFFER = 50;
+(async () => {
+  const constantsUrl = chrome.runtime.getURL('lib/constants.js');
+  const { MAX_LOG_BUFFER } = await import(constantsUrl);
+
   const logBuffer = [];
 
   /**
@@ -34,8 +36,8 @@
         timestamp: new Date().toISOString(),
       };
       logBuffer.push(entry);
-      // Keep only last MAX_BUFFER entries
-      if (logBuffer.length > MAX_BUFFER) {
+      // Keep only last MAX_LOG_BUFFER entries
+      if (logBuffer.length > MAX_LOG_BUFFER) {
         logBuffer.shift();
       }
       // Call the original console method

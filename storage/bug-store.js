@@ -1,11 +1,9 @@
 /**
  * bug-store.js — chrome.storage.local abstraction for bug report metadata.
- * Key: "bugs" → Array of bug objects.
  */
+import { STORAGE_KEY_BUGS, STORAGE_KEY_TAGS } from '../lib/constants.js';
 
-const BugStore = (() => {
-  const STORAGE_KEY = "bugs";
-
+export const BugStore = (() => {
   /** Generate a UUID v4 */
   function uuid() {
     return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
@@ -17,8 +15,8 @@ const BugStore = (() => {
 
   /** Get all bugs */
   async function getAll() {
-    const result = await chrome.storage.local.get(STORAGE_KEY);
-    return result[STORAGE_KEY] || [];
+    const result = await chrome.storage.local.get(STORAGE_KEY_BUGS);
+    return result[STORAGE_KEY_BUGS] || [];
   }
 
   /** Get a single bug by ID */
@@ -42,11 +40,19 @@ const BugStore = (() => {
       environment: bugData.environment || {},
       consoleLogs: bugData.consoleLogs || [],
       networkLogs: bugData.networkLogs || [],
+      tags: bugData.tags || [],
       createdAt: now,
       exported: false,
     };
     bugs.push(bug);
-    await chrome.storage.local.set({ [STORAGE_KEY]: bugs });
+    try {
+      await chrome.storage.local.set({ [STORAGE_KEY_BUGS]: bugs });
+    } catch (err) {
+      if (err.message.includes("QUOTA_BYTES_PER_ITEM") || err.message.includes("quota")) {
+        throw new Error("Storage full. Please export and delete old reports.");
+      }
+      throw err;
+    }
     return bug;
   }
 
@@ -56,7 +62,14 @@ const BugStore = (() => {
     const idx = bugs.findIndex((b) => b.id === id);
     if (idx === -1) return null;
     bugs[idx] = { ...bugs[idx], ...partial };
-    await chrome.storage.local.set({ [STORAGE_KEY]: bugs });
+    try {
+      await chrome.storage.local.set({ [STORAGE_KEY_BUGS]: bugs });
+    } catch (err) {
+      if (err.message.includes("QUOTA") || err.message.includes("quota")) {
+        throw new Error("Storage full. Please export and delete old reports.");
+      }
+      throw err;
+    }
     return bugs[idx];
   }
 
@@ -64,7 +77,7 @@ const BugStore = (() => {
   async function remove(id) {
     let bugs = await getAll();
     bugs = bugs.filter((b) => b.id !== id);
-    await chrome.storage.local.set({ [STORAGE_KEY]: bugs });
+    await chrome.storage.local.set({ [STORAGE_KEY_BUGS]: bugs });
   }
 
   /** Purge bugs older than `days` days. Returns count of purged bugs. */
@@ -81,10 +94,34 @@ const BugStore = (() => {
       }
     }
     if (purgedIds.length > 0) {
-      await chrome.storage.local.set({ [STORAGE_KEY]: keep });
+      await chrome.storage.local.set({ [STORAGE_KEY_BUGS]: keep });
     }
     return { count: purgedIds.length, purgedBugIds: purgedIds };
   }
 
-  return { getAll, getById, create, update, remove, purgeOlderThan, uuid };
+  /** Get all tags globally used */
+  async function getAllTags() {
+    const result = await chrome.storage.local.get(STORAGE_KEY_TAGS);
+    return result[STORAGE_KEY_TAGS] || [];
+  }
+
+  /** Add new tags to the global list if they don't exist */
+  async function addGlobalTags(newTags) {
+    if (!newTags || newTags.length === 0) return;
+    const existingTags = await getAllTags();
+    const tagSet = new Set(existingTags);
+    let updated = false;
+    for (const tag of newTags) {
+      const cleanTag = tag.trim().toLowerCase();
+      if (cleanTag && !tagSet.has(cleanTag)) {
+        tagSet.add(cleanTag);
+        updated = true;
+      }
+    }
+    if (updated) {
+      await chrome.storage.local.set({ [STORAGE_KEY_TAGS]: Array.from(tagSet) });
+    }
+  }
+
+  return { getAll, getById, create, update, remove, purgeOlderThan, uuid, getAllTags, addGlobalTags };
 })();

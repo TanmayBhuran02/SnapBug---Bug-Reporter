@@ -231,3 +231,5 @@ const PdfExport = (() => {
 
   return { downloadPdf };
 })();
+
+export { PdfExport };

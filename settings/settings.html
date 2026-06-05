@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bug Reporter Settings</title>
+  <link rel="stylesheet" href="../popup/popup.css">
+  <link rel="stylesheet" href="settings.css">
+</head>
+<body style="width:100%; height:100vh; background:#f9fafb; margin:0; padding:20px; box-sizing:border-box;">
+  <div class="settings-container">
+    <header class="settings-header">
+      <div class="logo-icon">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3"/><path d="M12 1v6m0 6v6m-8.66-9h6m6 0h6M4.93 4.93l4.24 4.24m5.66 5.66l4.24 4.24m0-14.14l-4.24 4.24m-5.66 5.66l-4.24 4.24"/>
+        </svg>
+      </div>
+      <h1>Bug Reporter Settings</h1>
+    </header>
+
+    <div class="settings-card">
+      <div class="form-group">
+        <label for="auto-purge-days">Auto-purge old reports</label>
+        <p class="setting-desc">Reports older than this duration will be automatically deleted to save space.</p>
+        <select id="auto-purge-days">
+          <option value="7">7 days</option>
+          <option value="14">14 days</option>
+          <option value="30">30 days</option>
+          <option value="90">90 days</option>
+          <option value="never">Never</option>
+        </select>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group half">
+          <label for="default-severity">Default Severity</label>
+          <select id="default-severity">
+            <option value="critical">🔴 Critical</option>
+            <option value="high">🟠 High</option>
+            <option value="medium">🟡 Medium</option>
+            <option value="low">🟢 Low</option>
+          </select>
+        </div>
+        <div class="form-group half">
+          <label for="default-priority">Default Priority</label>
+          <select id="default-priority">
+            <option value="p1">P1 — Urgent</option>
+            <option value="p2">P2 — High</option>
+            <option value="p3">P3 — Normal</option>
+            <option value="p4">P4 — Low</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="settings-card">
+      <h2 style="font-size: 14px; margin:0 0 10px 0; color: #374151;">Shortcuts</h2>
+      <div class="shortcut-row">
+        <span class="shortcut-desc">Open Bug Reporter</span>
+        <span class="shortcut-key">Ctrl + Shift + B</span>
+      </div>
+      <div class="shortcut-row">
+        <span class="shortcut-desc">Undo annotation</span>
+        <span class="shortcut-key">Ctrl + Z</span>
+      </div>
+      <div class="shortcut-row">
+        <span class="shortcut-desc">Redo annotation</span>
+        <span class="shortcut-key">Ctrl + Shift + Z</span>
+      </div>
+    </div>
+
+    <div class="settings-card danger-zone">
+      <h2 style="font-size: 14px; margin:0 0 10px 0; color: #dc2626;">Danger Zone</h2>
+      <p class="setting-desc" style="margin-bottom:12px;">This will permanently delete all bug reports, screenshots, and custom tags from this device.</p>
+      <button id="btn-clear-all" class="btn btn-danger-ghost">Clear All Data</button>
+    </div>
+  </div>
+
+  <!-- Clear Data Confirmation -->
+  <div id="confirm-overlay" class="success-overlay hidden">
+    <div class="success-content" style="text-align:center;">
+      <h2 style="color:#dc2626; margin-bottom:10px;">Are you absolutely sure?</h2>
+      <p style="margin-bottom:20px; font-size:14px;">This action cannot be undone. All data will be lost forever.</p>
+      <div style="display:flex; gap:10px; justify-content:center;">
+        <button id="btn-cancel-clear" class="btn btn-ghost">Cancel</button>
+        <button id="btn-confirm-clear" class="btn btn-danger" style="background:#dc2626; color:#fff; border:none;">Yes, delete everything</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="../lib/idb.min.js"></script>
+  <script type="module" src="settings.js"></script>
+</body>
+</html>

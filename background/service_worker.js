@@ -1,5 +1,5 @@
 /**
- * service_worker.js — Background service worker (Stage 2).
+ * service_worker.js — Background service worker (Stage 3).
  * Handles:
  *  - CAPTURE_SCREENSHOT: captures visible tab as base64 PNG
  *  - GET_NETWORK_LOGS / CLEAR_NETWORK_LOGS: returns/clears buffered network requests
@@ -9,7 +9,8 @@
  *  - Filters out chrome-extension:// and chrome:// URLs
  */
 
-const MAX_NETWORK_BUFFER = 30;
+import { MAX_LOG_BUFFER } from '../lib/constants.js';
+
 const networkBuffer = [];
 const requestStartTimes = new Map(); // requestId → startTime
 
@@ -44,7 +45,7 @@ chrome.webRequest.onCompleted.addListener(
     };
 
     networkBuffer.push(entry);
-    if (networkBuffer.length > MAX_NETWORK_BUFFER) {
+    if (networkBuffer.length > MAX_LOG_BUFFER) {
       networkBuffer.shift();
     }
   },

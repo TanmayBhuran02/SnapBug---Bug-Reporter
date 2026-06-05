@@ -29,6 +29,7 @@
         <h1>Bug Reporter</h1>
       </div>
       <div class="header-actions">
+        <button id="btn-my-reports" class="btn btn-ghost btn-sm" style="margin-right: 8px;">My Reports</button>
         <button id="btn-settings" class="icon-btn" title="Settings">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="3"/><path d="M12 1v6m0 6v6m-8.66-9h6m6 0h6M4.93 4.93l4.24 4.24m5.66 5.66l4.24 4.24m0-14.14l-4.24 4.24m-5.66 5.66l-4.24 4.24"/>
@@ -103,6 +104,12 @@
             <option value="p4">P4 — Low</option>
           </select>
         </div>
+      </div>
+
+      <div class="form-group">
+        <label for="bug-tags">Tags</label>
+        <input type="text" id="bug-tags" list="tag-suggestions" placeholder="e.g. ui, login, mobile (comma separated)">
+        <datalist id="tag-suggestions"></datalist>
       </div>
 
       <!-- Steps to Reproduce -->
@@ -204,6 +211,12 @@
           </button>
         </div>
         <div class="success-actions" style="margin-top: 10px;">
+          <button id="btn-copy-jira" class="btn btn-ghost">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+            Copy Jira Format
+          </button>
+        </div>
+        <div class="success-actions" style="margin-top: 10px;">
           <button id="btn-new-report" class="btn btn-primary">New Report</button>
           <button id="btn-close" class="btn btn-ghost">Close</button>
         </div>
@@ -237,13 +250,7 @@
   <script src="../lib/idb.min.js"></script>
   <script src="../lib/jspdf.umd.min.js"></script>
   <script src="../lib/html2canvas.min.js"></script>
-  <!-- Storage abstractions -->
-  <script src="../storage/bug-store.js"></script>
-  <script src="../storage/screenshot-store.js"></script>
-  <!-- Export modules -->
-  <script src="../export/pdf-export.js"></script>
-  <script src="../export/markdown-export.js"></script>
   <!-- Popup logic -->
-  <script src="popup.js"></script>
+  <script type="module" src="popup.js"></script>
 </body>
 </html>
