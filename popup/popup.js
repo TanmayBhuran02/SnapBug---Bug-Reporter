@@ -8,6 +8,8 @@ import { ScreenshotStore } from '../storage/screenshot-store.js';
 import { PdfExport } from '../export/pdf-export.js';
 import { MarkdownExport } from '../export/markdown-export.js';
 
+  const DRAFT_KEY = "bugReporterDraft";
+
   // ── State ──────────────────────────────────────────────────────────────
   const state = {
     screenshots: [],          // { id, dataUrl, order }
@@ -86,6 +88,7 @@ import { MarkdownExport } from '../export/markdown-export.js';
       bindEvents();
       await loadSettings();
       await runAutoPurge();
+      await restoreDraft();
       await fetchLogs();
       await fetchEnvironment();
       await populateTags();
@@ -102,8 +105,12 @@ import { MarkdownExport } from '../export/markdown-export.js';
     // Bulk delete screenshots
     dom.removeAllSsBtn.addEventListener("click", removeAllScreenshots);
 
-    // Form validation on input
-    dom.titleInput.addEventListener("input", validateForm);
+    // Form validation on input + auto-save draft
+    dom.titleInput.addEventListener("input", () => { validateForm(); debouncedSaveDraft(); });
+    dom.descInput.addEventListener("input", debouncedSaveDraft);
+    dom.severitySelect.addEventListener("change", debouncedSaveDraft);
+    dom.prioritySelect.addEventListener("change", debouncedSaveDraft);
+    dom.tagsInput.addEventListener("input", debouncedSaveDraft);
 
     // Steps to reproduce
     dom.addStepBtn.addEventListener("click", () => addStep());
@@ -196,6 +203,7 @@ import { MarkdownExport } from '../export/markdown-export.js';
 
       renderScreenshotTray();
       updateScreenshotCounter();
+      saveDraft();
     } catch (err) {
       console.error("Screenshot capture failed:", err);
     } finally {
@@ -337,6 +345,7 @@ import { MarkdownExport } from '../export/markdown-export.js';
     state.screenshots.forEach((ss, i) => (ss.order = i));
     renderScreenshotTray();
     updateScreenshotCounter();
+    saveDraft();
   }
 
   async function removeAllScreenshots() {
@@ -347,6 +356,7 @@ import { MarkdownExport } from '../export/markdown-export.js';
     state.screenshots = [];
     renderScreenshotTray();
     updateScreenshotCounter();
+    saveDraft();
   }
 
   // ══════════════════════════════════════════════════════════════════════
@@ -387,7 +397,11 @@ import { MarkdownExport } from '../export/markdown-export.js';
     removeBtn.addEventListener("click", () => {
       row.remove();
       renumberSteps();
+      saveDraft();
     });
+
+    // Auto-save on step text input
+    input.addEventListener("input", debouncedSaveDraft);
 
     // Enter → create next step
     input.addEventListener("keydown", (e) => {
@@ -475,6 +489,7 @@ import { MarkdownExport } from '../export/markdown-export.js';
     }
 
     renumberSteps();
+    saveDraft();
   }
 
   function onStepDragEnd(e) {
@@ -807,6 +822,9 @@ import { MarkdownExport } from '../export/markdown-export.js';
         await BugStore.addGlobalTags(uniqueTags);
       }
 
+      // Clear draft — report is saved
+      await clearDraft();
+
       // Show success overlay
       dom.successOverlay.classList.remove("hidden");
     } catch (err) {
@@ -917,6 +935,9 @@ import { MarkdownExport } from '../export/markdown-export.js';
 
   function resetForm() {
     dom.successOverlay.classList.add("hidden");
+
+    // Clear persisted draft
+    clearDraft();
 
     dom.titleInput.value = "";
     dom.descInput.value = "";
@@ -1056,12 +1077,176 @@ import { MarkdownExport } from '../export/markdown-export.js';
     }
   }
 
+  // ══════════════════════════════════════════════════════════════════════
+  //  DRAFT AUTO-SAVE / RESTORE
+  // ══════════════════════════════════════════════════════════════════════
+
+  let _draftTimer = null;
+
+  /** Debounce draft saves to avoid excessive writes */
+  function debouncedSaveDraft() {
+    clearTimeout(_draftTimer);
+    _draftTimer = setTimeout(saveDraft, 400);
+  }
+
+  /** Collect current form state into a serializable object */
+  function getDraftData() {
+    const steps = Array.from(dom.stepsContainer.querySelectorAll(".step-input"))
+      .map((inp) => inp.value);
+
+    return {
+      title: dom.titleInput.value,
+      description: dom.descInput.value,
+      severity: dom.severitySelect.value,
+      priority: dom.prioritySelect.value,
+      tags: dom.tagsInput.value,
+      steps,
+      screenshotIds: state.screenshots.map((s) => s.id),
+      savedAt: Date.now(),
+    };
+  }
+
+  /** Persist draft to chrome.storage.session */
+  async function saveDraft() {
+    try {
+      const draft = getDraftData();
+      await chrome.storage.session.set({ [DRAFT_KEY]: draft });
+    } catch { /* ignore */ }
+  }
+
+  /** Clear persisted draft */
+  async function clearDraft() {
+    try {
+      await chrome.storage.session.remove(DRAFT_KEY);
+    } catch { /* ignore */ }
+  }
+
+  /** Restore draft from chrome.storage.session if one exists */
+  async function restoreDraft() {
+    try {
+      const result = await chrome.storage.session.get(DRAFT_KEY);
+      const draft = result[DRAFT_KEY];
+      if (!draft) return;
+
+      // Only restore drafts less than 24 hours old
+      if (draft.savedAt && Date.now() - draft.savedAt > 24 * 60 * 60 * 1000) {
+        await clearDraft();
+        return;
+      }
+
+      // Restore form fields
+      if (draft.title) dom.titleInput.value = draft.title;
+      if (draft.description) dom.descInput.value = draft.description;
+      if (draft.severity) dom.severitySelect.value = draft.severity;
+      if (draft.priority) dom.prioritySelect.value = draft.priority;
+      if (draft.tags) dom.tagsInput.value = draft.tags;
+
+      // Restore steps
+      if (draft.steps && draft.steps.length > 0) {
+        dom.stepsContainer.innerHTML = "";
+        draft.steps.forEach((stepText, i) => {
+          const row = document.createElement("div");
+          row.className = "step-row";
+          row.dataset.step = i + 1;
+          row.draggable = true;
+          row.innerHTML = `
+            <span class="step-drag-handle" title="Drag to reorder">⠿</span>
+            <span class="step-num">${i + 1}.</span>
+            <input type="text" class="step-input" placeholder="Step ${i + 1}...">
+            <button class="step-remove-btn${draft.steps.length <= 1 ? ' hidden' : ''}" title="Remove step">&times;</button>
+          `;
+          row.querySelector(".step-input").value = stepText;
+          bindStepEvents(row);
+          dom.stepsContainer.appendChild(row);
+        });
+      }
+
+      // Restore screenshots (load from IndexedDB using saved IDs)
+      if (draft.screenshotIds && draft.screenshotIds.length > 0) {
+        state.screenshots = [];
+        for (const ssId of draft.screenshotIds) {
+          const ss = await ScreenshotStore.getById(ssId);
+          if (ss) {
+            state.screenshots.push({
+              id: ssId,
+              dataUrl: ss.imagePng,
+              order: state.screenshots.length,
+            });
+          }
+        }
+        renderScreenshotTray();
+        updateScreenshotCounter();
+      }
+
+      // Show a subtle "Draft restored" indicator
+      if (draft.title || draft.description || (draft.screenshotIds && draft.screenshotIds.length > 0)) {
+        showDraftNotice();
+      }
+    } catch (err) {
+      console.warn("Failed to restore draft:", err);
+    }
+  }
+
+  /** Show a brief toast that draft was restored */
+  function showDraftNotice() {
+    const notice = document.createElement("div");
+    notice.className = "draft-notice";
+    notice.innerHTML = `
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M21 12a9 9 0 1 1-6.219-8.56"/>
+        <polyline points="22 4 12 14.01 9 11.01"/>
+      </svg>
+      Draft restored
+      <button class="draft-dismiss">&times;</button>
+    `;
+    document.querySelector(".popup-container").prepend(notice);
+    notice.querySelector(".draft-dismiss").addEventListener("click", () => notice.remove());
+    setTimeout(() => notice.remove(), 4000);
+  }
+
+  // Also save draft when popup is about to close
+  window.addEventListener("beforeunload", () => {
+    // Synchronous best-effort save
+    const draft = getDraftData();
+    chrome.storage.session.set({ [DRAFT_KEY]: draft });
+  });
+
   // ── Inject utility CSS ─────────────────────────────────────────────────
   const style = document.createElement("style");
   style.textContent = `
     @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
     .spinning { animation: spin 0.8s linear infinite; }
     .capturing svg { animation: spin 1s linear infinite; }
+    .draft-notice {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      background: linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%);
+      color: #065f46;
+      font-size: 12px;
+      font-weight: 600;
+      border-radius: 8px;
+      margin: 8px 16px 0;
+      animation: slideDown 0.3s ease-out;
+    }
+    .draft-notice svg { color: #059669; flex-shrink: 0; }
+    .draft-dismiss {
+      margin-left: auto;
+      background: none;
+      border: none;
+      color: #065f46;
+      cursor: pointer;
+      font-size: 16px;
+      line-height: 1;
+      padding: 0 2px;
+      opacity: 0.6;
+    }
+    .draft-dismiss:hover { opacity: 1; }
+    @keyframes slideDown {
+      from { opacity: 0; transform: translateY(-8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
   `;
   document.head.appendChild(style);
 
