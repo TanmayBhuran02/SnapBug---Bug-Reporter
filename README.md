@@ -1,4 +1,4 @@
-# In-Page Bug Reporter
+# SnapBug - Bug Reporter
 
 A fully local, firewall-safe browser extension to capture, annotate, and organize bug reports without relying on any external backend or network requests. Built with enterprise security in mind.
 

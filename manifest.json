@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "In-Page Bug Reporter",
+  "name": "SnapBug - Bug Reporter",
   "description": "Capture, annotate, and organize bug reports — fully local, no server needed.",
   "version": "1.0.0",
   "icons": {
