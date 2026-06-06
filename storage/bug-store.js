@@ -99,29 +99,5 @@ export const BugStore = (() => {
     return { count: purgedIds.length, purgedBugIds: purgedIds };
   }
 
-  /** Get all tags globally used */
-  async function getAllTags() {
-    const result = await chrome.storage.local.get(STORAGE_KEY_TAGS);
-    return result[STORAGE_KEY_TAGS] || [];
-  }
-
-  /** Add new tags to the global list if they don't exist */
-  async function addGlobalTags(newTags) {
-    if (!newTags || newTags.length === 0) return;
-    const existingTags = await getAllTags();
-    const tagSet = new Set(existingTags);
-    let updated = false;
-    for (const tag of newTags) {
-      const cleanTag = tag.trim().toLowerCase();
-      if (cleanTag && !tagSet.has(cleanTag)) {
-        tagSet.add(cleanTag);
-        updated = true;
-      }
-    }
-    if (updated) {
-      await chrome.storage.local.set({ [STORAGE_KEY_TAGS]: Array.from(tagSet) });
-    }
-  }
-
-  return { getAll, getById, create, update, remove, purgeOlderThan, uuid, getAllTags, addGlobalTags };
+  return { getAll, getById, create, update, remove, purgeOlderThan, uuid };
 })();

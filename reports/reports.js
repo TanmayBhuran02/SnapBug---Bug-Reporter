@@ -20,8 +20,6 @@ import { MarkdownExport } from '../export/markdown-export.js';
 
     // Detail View
     detailTitle: $("#detail-title"),
-    detailSeverity: $("#detail-severity"),
-    detailPriority: $("#detail-priority"),
     detailDate: $("#detail-date"),
     btnEditToggle: $("#btn-edit-toggle"),
     btnExportPdf: $("#btn-export-pdf"),
@@ -30,7 +28,6 @@ import { MarkdownExport } from '../export/markdown-export.js';
     detailDesc: $("#detail-description"),
     detailSteps: $("#detail-steps"),
     detailEnv: $("#detail-env"),
-    detailTags: $("#detail-tags"),
     detailConsole: $("#detail-console"),
     detailNetwork: $("#detail-network"),
     ssCount: $("#ss-count"),
@@ -49,7 +46,6 @@ import { MarkdownExport } from '../export/markdown-export.js';
 
   function bindEvents() {
     dom.filterSearch.addEventListener("input", renderTable);
-    dom.filterSeverity.addEventListener("change", renderTable);
     dom.filterExported.addEventListener("change", renderTable);
     dom.sortBy.addEventListener("change", renderTable);
 
@@ -68,14 +64,12 @@ import { MarkdownExport } from '../export/markdown-export.js';
 
   function renderTable() {
     const search = dom.filterSearch.value.toLowerCase();
-    const severity = dom.filterSeverity.value;
     const exported = dom.filterExported.value;
     const sort = dom.sortBy.value;
 
     // Filter
     let filtered = allBugs.filter(b => {
       if (search && !b.title.toLowerCase().includes(search)) return false;
-      if (severity !== "all" && b.severity !== severity) return false;
       if (exported !== "all") {
         if (exported === "exported" && !b.exported) return false;
         if (exported === "pending" && b.exported) return false;
@@ -88,10 +82,6 @@ import { MarkdownExport } from '../export/markdown-export.js';
       if (sort === "date-desc") return new Date(b.createdAt) - new Date(a.createdAt);
       if (sort === "date-asc") return new Date(a.createdAt) - new Date(b.createdAt);
       if (sort === "title") return a.title.localeCompare(b.title);
-      if (sort === "severity") {
-        const order = { critical: 4, high: 3, medium: 2, low: 1 };
-        return (order[b.severity] || 0) - (order[a.severity] || 0);
-      }
       return 0;
     });
 
@@ -110,8 +100,6 @@ import { MarkdownExport } from '../export/markdown-export.js';
 
         tr.innerHTML = `
           <td style="font-weight:500;">${escapeHtml(bug.title)}</td>
-          <td><span class="badge badge-${bug.severity}">${bug.severity}</span></td>
-          <td><span class="badge badge-priority">${(bug.priority || "p3").toUpperCase()}</span></td>
           <td title="${escapeHtml(bug.environment?.url || "")}">${escapeHtml(urlShort)}</td>
           <td>${dateStr}</td>
           <td>${bug.exported ? "✓ Yes" : "– No"}</td>
@@ -171,10 +159,6 @@ import { MarkdownExport } from '../export/markdown-export.js';
     dom.btnBack.classList.remove("hidden");
 
     dom.detailTitle.textContent = bug.title;
-    dom.detailSeverity.className = `badge badge-${bug.severity}`;
-    dom.detailSeverity.textContent = bug.severity;
-    dom.detailPriority.className = `badge badge-priority`;
-    dom.detailPriority.textContent = (bug.priority || "p3").toUpperCase();
     dom.detailDate.textContent = new Date(bug.createdAt).toLocaleString();
 
     dom.detailDesc.textContent = bug.description || "No description provided.";
@@ -201,18 +185,6 @@ import { MarkdownExport } from '../export/markdown-export.js';
       <tr><td>Screen</td><td>${escapeHtml(env.screenResolution || "—")}</td></tr>
       <tr><td>Viewport</td><td>${escapeHtml(env.viewport || "—")}</td></tr>
     `;
-
-    dom.detailTags.innerHTML = "";
-    if (bug.tags && bug.tags.length > 0) {
-      bug.tags.forEach(t => {
-        const span = document.createElement("span");
-        span.className = "tag-pill";
-        span.textContent = t;
-        dom.detailTags.appendChild(span);
-      });
-    } else {
-      dom.detailTags.innerHTML = '<span style="color:#9ca3af;font-size:13px;">No tags</span>';
-    }
 
     // Screenshots
     dom.ssThumbs.innerHTML = "";

@@ -32,10 +32,6 @@ import { MarkdownExport } from '../export/markdown-export.js';
     removeAllSsBtn:    $("#btn-remove-all-ss"),
     titleInput:        $("#bug-title"),
     descInput:         $("#bug-description"),
-    severitySelect:    $("#bug-severity"),
-    prioritySelect:    $("#bug-priority"),
-    tagsInput:         $("#bug-tags"),
-    tagSuggestions:    $("#tag-suggestions"),
     stepsContainer:    $("#steps-container"),
     addStepBtn:        $("#btn-add-step"),
     stepWarning:       $("#step-warning"),
@@ -52,6 +48,7 @@ import { MarkdownExport } from '../export/markdown-export.js';
     envScreen:         $("#env-screen"),
     envViewport:       $("#env-viewport"),
     submitBtn:         $("#btn-submit"),
+    clearAllBtn:       $("#btn-clear-all"),
     successOverlay:    $("#success-overlay"),
     newReportBtn:      $("#btn-new-report"),
     closeBtn:          $("#btn-close"),
@@ -91,7 +88,6 @@ import { MarkdownExport } from '../export/markdown-export.js';
       await restoreDraft();
       await fetchLogs();
       await fetchEnvironment();
-      await populateTags();
       validateForm();
       updateScreenshotCounter();
     });
@@ -108,9 +104,6 @@ import { MarkdownExport } from '../export/markdown-export.js';
     // Form validation on input + auto-save draft
     dom.titleInput.addEventListener("input", () => { validateForm(); debouncedSaveDraft(); });
     dom.descInput.addEventListener("input", debouncedSaveDraft);
-    dom.severitySelect.addEventListener("change", debouncedSaveDraft);
-    dom.prioritySelect.addEventListener("change", debouncedSaveDraft);
-    dom.tagsInput.addEventListener("input", debouncedSaveDraft);
 
     // Steps to reproduce
     dom.addStepBtn.addEventListener("click", () => addStep());
@@ -127,8 +120,9 @@ import { MarkdownExport } from '../export/markdown-export.js';
     // Clear logs
     dom.clearLogsBtn.addEventListener("click", clearAllLogs);
 
-    // Submit
+    // Submit & Clear All
     dom.submitBtn.addEventListener("click", submitReport);
+    dom.clearAllBtn.addEventListener("click", handleClearAll);
 
     // Success overlay
     dom.newReportBtn.addEventListener("click", resetForm);
@@ -786,17 +780,10 @@ import { MarkdownExport } from '../export/markdown-export.js';
       const includedConsoleLogs = state.consoleLogs.filter((l) => !state.excludedLogIds.has(l._id));
       const includedNetworkLogs = state.networkLogs.filter((l) => !state.excludedLogIds.has(l._id));
 
-      // Parse tags
-      const rawTags = dom.tagsInput.value.split(",").map(t => t.trim()).filter(Boolean);
-      const uniqueTags = [...new Set(rawTags)];
-
       const bugData = {
         title: dom.titleInput.value.trim(),
         description: dom.descInput.value.trim(),
         stepsToReproduce: steps,
-        severity: dom.severitySelect.value,
-        priority: dom.prioritySelect.value,
-        tags: uniqueTags,
         screenshotIds,
         environment: state.environment,
         consoleLogs: includedConsoleLogs,
@@ -816,11 +803,6 @@ import { MarkdownExport } from '../export/markdown-export.js';
 
       // Store for export buttons
       state.lastSavedBug = bug;
-
-      // Update global tags list
-      if (uniqueTags.length > 0) {
-        await BugStore.addGlobalTags(uniqueTags);
-      }
 
       // Clear draft — report is saved
       await clearDraft();
@@ -930,8 +912,19 @@ import { MarkdownExport } from '../export/markdown-export.js';
 
 
   // ══════════════════════════════════════════════════════════════════════
-  //  RESET
+  //  RESET & CLEAR ALL
   // ══════════════════════════════════════════════════════════════════════
+
+  async function handleClearAll() {
+    if (!confirm("Clear everything? This will remove all form data, screenshots, and the current draft.")) return;
+
+    // Delete all captured screenshots from IndexedDB
+    for (const ss of state.screenshots) {
+      await ScreenshotStore.remove(ss.id);
+    }
+
+    resetForm();
+  }
 
   function resetForm() {
     dom.successOverlay.classList.add("hidden");
@@ -941,9 +934,6 @@ import { MarkdownExport } from '../export/markdown-export.js';
 
     dom.titleInput.value = "";
     dom.descInput.value = "";
-    dom.tagsInput.value = "";
-    dom.severitySelect.value = "medium";
-    dom.prioritySelect.value = "p3";
 
     // Reset steps
     dom.stepsContainer.innerHTML = "";
@@ -978,12 +968,6 @@ import { MarkdownExport } from '../export/markdown-export.js';
 
     fetchLogs();
     fetchEnvironment();
-    populateTags();
-  }
-
-  async function populateTags() {
-    const tags = await BugStore.getAllTags();
-    dom.tagSuggestions.innerHTML = tags.map(t => `<option value="${t}">`).join("");
   }
 
   // ══════════════════════════════════════════════════════════════════════
@@ -993,10 +977,8 @@ import { MarkdownExport } from '../export/markdown-export.js';
   async function loadSettings() {
     try {
       const result = await chrome.storage.sync.get("settings");
-      const settings = result.settings || { autoPurgeDays: 30, defaultSeverity: "medium", defaultPriority: "p3" };
+      const settings = result.settings || { autoPurgeDays: 30 };
       
-      if (settings.defaultSeverity) dom.severitySelect.value = settings.defaultSeverity;
-      if (settings.defaultPriority) dom.prioritySelect.value = settings.defaultPriority;
       
       // we don't need to check autoPurgeToggle here anymore since we moved settings to a new page,
       // but let's keep it if dom.autoPurgeToggle still exists in popup DOM.
@@ -1097,9 +1079,6 @@ import { MarkdownExport } from '../export/markdown-export.js';
     return {
       title: dom.titleInput.value,
       description: dom.descInput.value,
-      severity: dom.severitySelect.value,
-      priority: dom.prioritySelect.value,
-      tags: dom.tagsInput.value,
       steps,
       screenshotIds: state.screenshots.map((s) => s.id),
       savedAt: Date.now(),
@@ -1137,9 +1116,6 @@ import { MarkdownExport } from '../export/markdown-export.js';
       // Restore form fields
       if (draft.title) dom.titleInput.value = draft.title;
       if (draft.description) dom.descInput.value = draft.description;
-      if (draft.severity) dom.severitySelect.value = draft.severity;
-      if (draft.priority) dom.prioritySelect.value = draft.priority;
-      if (draft.tags) dom.tagsInput.value = draft.tags;
 
       // Restore steps
       if (draft.steps && draft.steps.length > 0) {

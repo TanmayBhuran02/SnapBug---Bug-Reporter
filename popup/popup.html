@@ -85,33 +85,6 @@
         <textarea id="bug-description" placeholder="Describe the bug in detail..." rows="3"></textarea>
       </div>
 
-      <div class="form-row">
-        <div class="form-group half">
-          <label for="bug-severity">Severity</label>
-          <select id="bug-severity">
-            <option value="critical">🔴 Critical</option>
-            <option value="high">🟠 High</option>
-            <option value="medium" selected>🟡 Medium</option>
-            <option value="low">🟢 Low</option>
-          </select>
-        </div>
-        <div class="form-group half">
-          <label for="bug-priority">Priority</label>
-          <select id="bug-priority">
-            <option value="p1">P1 — Urgent</option>
-            <option value="p2">P2 — High</option>
-            <option value="p3" selected>P3 — Normal</option>
-            <option value="p4">P4 — Low</option>
-          </select>
-        </div>
-      </div>
-
-      <div class="form-group">
-        <label for="bug-tags">Tags</label>
-        <input type="text" id="bug-tags" list="tag-suggestions" placeholder="e.g. ui, login, mobile (comma separated)">
-        <datalist id="tag-suggestions"></datalist>
-      </div>
-
       <!-- Steps to Reproduce -->
       <div class="form-group">
         <label>Steps to Reproduce</label>
@@ -180,6 +153,12 @@
 
     <!-- Submit -->
     <footer class="popup-footer">
+      <button id="btn-clear-all" class="btn btn-danger-ghost btn-sm" title="Clear everything and start fresh">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+        </svg>
+        Clear All
+      </button>
       <button id="btn-submit" class="btn btn-primary btn-lg btn-submit" disabled>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>

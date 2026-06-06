@@ -86,13 +86,6 @@ const PdfExport = (() => {
   // ── Page Builders ──────────────────────────────────────────────────────
 
   function buildSummaryPage(bug) {
-    const severityColors = {
-      critical: "#dc2626",
-      high: "#ea580c",
-      medium: "#ca8a04",
-      low: "#16a34a",
-    };
-    const sevColor = severityColors[bug.severity] || "#ca8a04";
     const dateStr = new Date(bug.createdAt).toLocaleString();
 
     let stepsHtml = "";
@@ -130,8 +123,6 @@ const PdfExport = (() => {
 
         <!-- Meta badges -->
         <div style="display:flex;gap:12px;margin-bottom:20px;flex-wrap:wrap;">
-          <span style="display:inline-block;padding:4px 10px;border-radius:6px;font-size:11px;font-weight:700;background:${sevColor}20;color:${sevColor};text-transform:uppercase;">${bug.severity}</span>
-          <span style="display:inline-block;padding:4px 10px;border-radius:6px;font-size:11px;font-weight:700;background:#7c5cfc20;color:#7c5cfc;text-transform:uppercase;">${(bug.priority || "p3").toUpperCase()}</span>
           <span style="display:inline-block;padding:4px 10px;border-radius:6px;font-size:11px;color:#6b7280;background:#f3f4f6;">${dateStr}</span>
           <span style="display:inline-block;padding:4px 10px;border-radius:6px;font-size:11px;color:#6b7280;background:#f3f4f6;">ID: ${bug.id.substring(0, 8)}</span>
         </div>

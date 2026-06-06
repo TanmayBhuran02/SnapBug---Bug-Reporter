@@ -24,8 +24,6 @@ const MarkdownExport = (() => {
     lines.push(`| Field | Value |`);
     lines.push(`| --- | --- |`);
     lines.push(`| **ID** | \`${bug.id.substring(0, 8)}\` |`);
-    lines.push(`| **Severity** | ${capitalize(bug.severity)} |`);
-    lines.push(`| **Priority** | ${(bug.priority || "P3").toUpperCase()} |`);
     lines.push(`| **Reported** | ${dateStr} |`);
     lines.push("");
 
@@ -117,12 +115,7 @@ const MarkdownExport = (() => {
     // Meta table
     parts.push(`<table><tbody>`);
     parts.push(`<tr><td><strong>ID</strong></td><td><code>${esc(bug.id.substring(0, 8))}</code></td></tr>`);
-    parts.push(`<tr><td><strong>Severity</strong></td><td>${esc(capitalize(bug.severity))}</td></tr>`);
-    parts.push(`<tr><td><strong>Priority</strong></td><td>${esc((bug.priority || "P3").toUpperCase())}</td></tr>`);
     parts.push(`<tr><td><strong>Reported</strong></td><td>${esc(dateStr)}</td></tr>`);
-    if (bug.tags && bug.tags.length > 0) {
-      parts.push(`<tr><td><strong>Tags</strong></td><td>${esc(bug.tags.join(", "))}</td></tr>`);
-    }
     parts.push(`</tbody></table>`);
 
     // Description
@@ -231,8 +224,6 @@ const MarkdownExport = (() => {
 
     lines.push(`🐛 Bug Report: ${bug.title}`);
     lines.push(`ID: ${bug.id.substring(0, 8)}`);
-    lines.push(`Severity: ${capitalize(bug.severity)}`);
-    lines.push(`Priority: ${(bug.priority || "P3").toUpperCase()}`);
     lines.push(`Reported: ${dateStr}`);
     lines.push("");
 

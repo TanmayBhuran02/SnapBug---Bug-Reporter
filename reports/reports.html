@@ -29,13 +29,6 @@
     <div id="view-list" class="view-panel active">
       <div class="filters-bar">
         <input type="text" id="filter-search" placeholder="Search title..." class="filter-input">
-        <select id="filter-severity" class="filter-input">
-          <option value="all">All Severities</option>
-          <option value="critical">Critical</option>
-          <option value="high">High</option>
-          <option value="medium">Medium</option>
-          <option value="low">Low</option>
-        </select>
         <select id="filter-exported" class="filter-input">
           <option value="all">All Status</option>
           <option value="exported">Exported (✓)</option>
@@ -44,7 +37,6 @@
         <select id="sort-by" class="filter-input">
           <option value="date-desc">Newest First</option>
           <option value="date-asc">Oldest First</option>
-          <option value="severity">Severity</option>
           <option value="title">Title A-Z</option>
         </select>
         <div style="flex-grow:1;"></div>
@@ -56,8 +48,6 @@
           <thead>
             <tr>
               <th>Title</th>
-              <th>Severity</th>
-              <th>Priority</th>
               <th>URL</th>
               <th>Date</th>
               <th>Exported</th>
@@ -81,8 +71,6 @@
       <div class="detail-header">
         <h2 id="detail-title" class="detail-title">Loading...</h2>
         <div class="detail-badges">
-          <span id="detail-severity" class="badge"></span>
-          <span id="detail-priority" class="badge"></span>
           <span id="detail-date" class="badge-subtle"></span>
         </div>
         <div class="detail-actions">
@@ -110,11 +98,6 @@
             <table class="env-table">
               <tbody id="detail-env"></tbody>
             </table>
-          </div>
-
-          <div class="detail-section">
-            <h3>Tags</h3>
-            <div id="detail-tags" class="tag-list"></div>
           </div>
         </div>
 

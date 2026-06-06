@@ -793,10 +793,13 @@ select option {
   position: sticky;
   bottom: 0;
   z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .btn-submit {
-  width: 100%;
+  flex: 1;
   justify-content: center;
   font-size: 14px;
 }
