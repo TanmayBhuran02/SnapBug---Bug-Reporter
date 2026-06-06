@@ -1,0 +1,30 @@
+/* Snipping Tool Overlay Styles */
+#bug-reporter-snip-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 2147483647; /* Max 32-bit int to be above everything */
+  cursor: crosshair;
+  background: transparent;
+  user-select: none;
+  touch-action: none;
+}
+
+#bug-reporter-snip-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+#bug-reporter-snip-selection {
+  position: absolute;
+  border: 2px dashed rgba(255, 255, 255, 0.8);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
+  background: transparent;
+  pointer-events: none;
+}

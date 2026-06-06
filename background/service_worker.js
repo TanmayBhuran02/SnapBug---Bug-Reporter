@@ -84,6 +84,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true; // async response
   }
 
+  if (message.action === "EXECUTE_SNIP") {
+    chrome.tabs
+      .captureVisibleTab(null, { format: "png" })
+      .then((dataUrl) => {
+        chrome.storage.local.set({
+          pendingSnip: { dataUrl: dataUrl, rect: message.rect }
+        }, () => {
+          chrome.tabs.create({ url: chrome.runtime.getURL("editor/editor.html?pendingSnip=true") });
+        });
+      })
+      .catch((err) => console.error("Snip capture failed", err));
+    return true;
+  }
+
   if (message.type === "GET_NETWORK_LOGS") {
     sendResponse({ logs: networkBuffer.slice() });
     return true;

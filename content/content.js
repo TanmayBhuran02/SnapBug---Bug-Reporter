@@ -104,5 +104,125 @@
       sendResponse({ ok: true });
       return true;
     }
+
+    if (message.action === "START_SNIPPING") {
+      startSnipping();
+      sendResponse({ ok: true });
+      return true;
+    }
   });
+
+  // ── Snipping Tool Logic ────────────────────────────────────────────────
+  function startSnipping() {
+    if (document.getElementById("bug-reporter-snip-overlay")) return;
+
+    const overlay = document.createElement("div");
+    overlay.id = "bug-reporter-snip-overlay";
+
+    const canvas = document.createElement("canvas");
+    canvas.id = "bug-reporter-snip-canvas";
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    overlay.appendChild(canvas);
+
+    const selectionBox = document.createElement("div");
+    selectionBox.id = "bug-reporter-snip-selection";
+    selectionBox.style.display = "none";
+    overlay.appendChild(selectionBox);
+
+    document.body.appendChild(overlay);
+
+    const ctx = canvas.getContext("2d");
+    
+    let isDrawing = false;
+    let startX = 0;
+    let startY = 0;
+
+    function drawMask(x, y, w, h) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "rgba(0, 0, 0, 0.4)";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      if (w > 0 && h > 0) {
+        ctx.clearRect(x, y, w, h);
+      }
+    }
+
+    // Initial full dark mask
+    drawMask(0, 0, 0, 0);
+
+    function onMouseDown(e) {
+      isDrawing = true;
+      startX = e.clientX;
+      startY = e.clientY;
+      selectionBox.style.display = "block";
+      selectionBox.style.left = startX + "px";
+      selectionBox.style.top = startY + "px";
+      selectionBox.style.width = "0px";
+      selectionBox.style.height = "0px";
+    }
+
+    function onMouseMove(e) {
+      if (!isDrawing) return;
+      const currentX = e.clientX;
+      const currentY = e.clientY;
+      
+      const x = Math.min(startX, currentX);
+      const y = Math.min(startY, currentY);
+      const w = Math.abs(currentX - startX);
+      const h = Math.abs(currentY - startY);
+
+      selectionBox.style.left = x + "px";
+      selectionBox.style.top = y + "px";
+      selectionBox.style.width = w + "px";
+      selectionBox.style.height = h + "px";
+
+      drawMask(x, y, w, h);
+    }
+
+    function onMouseUp(e) {
+      if (!isDrawing) return;
+      isDrawing = false;
+      
+      const currentX = e.clientX;
+      const currentY = e.clientY;
+      
+      // Calculate final bounding box in CSS pixels
+      const x = Math.min(startX, currentX);
+      const y = Math.min(startY, currentY);
+      const w = Math.abs(currentX - startX);
+      const h = Math.abs(currentY - startY);
+
+      cleanup();
+
+      if (w < 10 || h < 10) {
+        // Too small, ignore
+        return;
+      }
+
+      // Convert CSS pixels to physical device pixels for the background crop
+      const dpr = window.devicePixelRatio || 1;
+      const rect = {
+        x: Math.round(x * dpr),
+        y: Math.round(y * dpr),
+        width: Math.round(w * dpr),
+        height: Math.round(h * dpr),
+      };
+
+      // Wait a tiny bit for the overlay to be fully removed from screen render
+      setTimeout(() => {
+        chrome.runtime.sendMessage({ action: "EXECUTE_SNIP", rect });
+      }, 50);
+    }
+
+    function cleanup() {
+      overlay.removeEventListener("mousedown", onMouseDown);
+      window.removeEventListener("mousemove", onMouseMove);
+      window.removeEventListener("mouseup", onMouseUp);
+      document.body.removeChild(overlay);
+    }
+
+    overlay.addEventListener("mousedown", onMouseDown);
+    window.addEventListener("mousemove", onMouseMove);
+    window.addEventListener("mouseup", onMouseUp);
+  }
 })();

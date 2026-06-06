@@ -49,8 +49,69 @@ let screenshotId = null;
 
   // ── Initialization ─────────────────────────────────────────────────────
   async function init() {
-    // Get screenshot ID from URL
+    // Handle pending snipping crop
     const params = new URLSearchParams(window.location.search);
+    if (params.get("pendingSnip") === "true") {
+      dom.loadingOverlay.innerHTML = `<p>Processing snippet...</p>`;
+      try {
+        const { pendingSnip } = await chrome.storage.local.get("pendingSnip");
+        if (!pendingSnip) throw new Error("No pending snip data found.");
+
+        const { dataUrl, rect } = pendingSnip;
+        
+        // Crop the image using a hidden canvas
+        const img = new Image();
+        img.src = dataUrl;
+        await new Promise((resolve, reject) => {
+          img.onload = resolve;
+          img.onerror = reject;
+        });
+
+        const canvas = document.createElement("canvas");
+        canvas.width = rect.width;
+        canvas.height = rect.height;
+        const ctx = canvas.getContext("2d");
+        
+        // Draw the cropped portion
+        ctx.drawImage(
+          img,
+          rect.x, rect.y, rect.width, rect.height, // Source
+          0, 0, rect.width, rect.height // Destination
+        );
+
+        const croppedDataUrl = canvas.toDataURL("image/png");
+
+        // Save to IndexedDB
+        const newId = "ss_" + Date.now() + "_" + Math.random().toString(36).substr(2, 5);
+        await ScreenshotStore.save({
+          id: newId,
+          imagePng: croppedDataUrl,
+          bugId: null,
+          order: 999,
+          createdAt: new Date().toISOString()
+        });
+
+        // Add to draft so popup knows about it
+        const draftRes = await chrome.storage.session.get("bugReporterDraft");
+        const draft = draftRes.bugReporterDraft || {};
+        if (!draft.screenshotIds) draft.screenshotIds = [];
+        draft.screenshotIds.push(newId);
+        await chrome.storage.session.set({ bugReporterDraft: draft });
+
+        // Cleanup
+        await chrome.storage.local.remove("pendingSnip");
+
+        // Reload the editor with the new ID
+        window.location.replace(`editor.html?id=${newId}`);
+        return;
+      } catch (err) {
+        console.error("Failed to process snip:", err);
+        dom.loadingOverlay.innerHTML = `<p style="color:#f43f5e">Failed to process snip: ${err.message}</p>`;
+        return;
+      }
+    }
+
+    // Get screenshot ID from URL
     screenshotId = params.get("id");
     if (!screenshotId) {
       dom.loadingOverlay.innerHTML = `<p style="color:#f43f5e">Error: No screenshot ID provided</p>`;

@@ -26,6 +26,7 @@ import { MarkdownExport } from '../export/markdown-export.js';
 
   const dom = {
     captureBtn:        $("#btn-capture"),
+    snipBtn:           $("#btn-snip"),
     screenshotTray:    $("#screenshot-tray"),
     emptyTray:         $("#empty-tray"),
     ssCounter:         $("#ss-counter"),
@@ -97,6 +98,7 @@ import { MarkdownExport } from '../export/markdown-export.js';
   function bindEvents() {
     // Screenshot capture
     dom.captureBtn.addEventListener("click", captureScreenshot);
+    dom.snipBtn.addEventListener("click", snipScreenshot);
 
     // Bulk delete screenshots
     dom.removeAllSsBtn.addEventListener("click", removeAllScreenshots);
@@ -207,10 +209,56 @@ import { MarkdownExport } from '../export/markdown-export.js';
     }
   }
 
+  async function snipScreenshot() {
+    dom.snipBtn.disabled = true;
+    
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (!tab) throw new Error("No active tab.");
+
+      // Check if it's a restricted URL
+      if (tab.url.startsWith("chrome://") || 
+          tab.url.startsWith("chrome-extension://") || 
+          tab.url.startsWith("edge://") || 
+          tab.url.startsWith("about:") ||
+          tab.url.startsWith("https://chrome.google.com/webstore")) {
+        alert("Cannot snip on protected browser pages. Please use 'Capture' instead.");
+        dom.snipBtn.disabled = false;
+        return;
+      }
+
+      await saveDraft();
+      
+      // Try sending message, if it fails, inject the script dynamically
+      try {
+        await chrome.tabs.sendMessage(tab.id, { action: "START_SNIPPING" });
+      } catch (err) {
+        console.log("Content script not found, injecting dynamically...");
+        try {
+          await chrome.scripting.insertCSS({ target: { tabId: tab.id }, files: ["content/content.css"] });
+          await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content/content.js"] });
+          await new Promise(r => setTimeout(r, 50)); // Wait for initialization
+          await chrome.tabs.sendMessage(tab.id, { action: "START_SNIPPING" });
+        } catch (injectErr) {
+          alert("Could not initialize snipping tool on this page. Try refreshing the page.");
+          throw injectErr;
+        }
+      }
+      
+      // Close popup to let user snip
+      window.close();
+    } catch (err) {
+      console.error("Snipping failed:", err);
+      dom.snipBtn.disabled = false;
+    }
+  }
+
   function resetCaptureButton() {
     if (state.screenshots.length >= MAX_SCREENSHOTS) {
       dom.captureBtn.disabled = true;
+      dom.snipBtn.disabled = true;
       dom.captureBtn.title = "Maximum 10 screenshots reached";
+      dom.snipBtn.title = "Maximum 10 screenshots reached";
       dom.captureBtn.innerHTML = `
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
@@ -219,7 +267,9 @@ import { MarkdownExport } from '../export/markdown-export.js';
         Max Reached`;
     } else {
       dom.captureBtn.disabled = false;
+      dom.snipBtn.disabled = false;
       dom.captureBtn.title = "";
+      dom.snipBtn.title = "";
       dom.captureBtn.innerHTML = `
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
