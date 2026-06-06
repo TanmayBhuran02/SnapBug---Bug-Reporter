@@ -126,6 +126,11 @@ body::-webkit-scrollbar-thumb {
   -webkit-text-fill-color: transparent;
 }
 
+.header-actions {
+  display: flex;
+  align-items: center;
+}
+
 .icon-btn {
   display: flex;
   align-items: center;

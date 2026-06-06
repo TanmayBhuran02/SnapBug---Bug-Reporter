@@ -3,12 +3,12 @@
 A fully local, firewall-safe browser extension to capture, annotate, and organize bug reports without relying on any external backend or network requests. Built with enterprise security in mind.
 
 ## Features
-- **Local Storage:** All data lives on the user's device (`chrome.storage.local` and IndexedDB).
-- **Screenshot Editor:** Built-in annotation tools (rectangles, arrows, text, stroke adjustment, undo/redo).
+- **Local Storage & Auto-Save:** All data lives on the user's device (`chrome.storage.local` and IndexedDB). The popup auto-saves your draft in the background so you never lose your progress.
+- **In-Page Snipping Tool:** Activate a crosshair overlay to capture specific UI regions, bypassing the need for OS-level snipping tools.
+- **Screenshot Editor:** Built-in full-page annotation tools (rectangles, arrows, text, stroke adjustment, undo/redo).
 - **Network & Console Logs:** Automatically buffers console errors/warnings and network requests with duration tracking.
-- **Export Formats:** Generate styled, multi-page PDFs or Markdown/Jira snippets.
+- **Export Formats:** Generate styled, multi-page PDFs, or one-click copy Markdown/Jira-compatible Rich HTML directly to your clipboard.
 - **Auto-purge:** Automatically deletes old reports to save storage space.
-- **Tagging:** Organize reports with custom tags and auto-completion.
 
 ## Folder Structure
 - `/assets`: Icons and static images.
@@ -24,8 +24,8 @@ A fully local, firewall-safe browser extension to capture, annotate, and organiz
 
 ## Storage Model
 To adhere to Chrome's extension limits, data is split into two layers:
-1. **`chrome.storage.local`**: Stores lightweight JSON metadata (Bug title, severity, logs, tags). Limited to 10MB.
-2. **IndexedDB (`idb`)**: Stores heavy base64 image blobs (Screenshots). Can handle hundreds of megabytes.
+1. **`chrome.storage.local`**: Stores lightweight JSON metadata (Bug title, logs, environment context). Limited to 10MB.
+2. **IndexedDB (`idb`)**: Stores heavy base64 image blobs (Screenshots) and cropped snippets. Can handle hundreds of megabytes.
 
 ## Loading Unpacked in Chrome
 If you want to run this locally for development:

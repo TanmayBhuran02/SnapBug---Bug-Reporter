@@ -1,7 +1,7 @@
 /**
  * bug-store.js — chrome.storage.local abstraction for bug report metadata.
  */
-import { STORAGE_KEY_BUGS, STORAGE_KEY_TAGS } from '../lib/constants.js';
+import { STORAGE_KEY_BUGS } from '../lib/constants.js';
 
 export const BugStore = (() => {
   /** Generate a UUID v4 */
@@ -34,13 +34,10 @@ export const BugStore = (() => {
       title: bugData.title || "",
       description: bugData.description || "",
       stepsToReproduce: bugData.stepsToReproduce || [],
-      severity: bugData.severity || "medium",
-      priority: bugData.priority || "p3",
       screenshotIds: bugData.screenshotIds || [],
       environment: bugData.environment || {},
       consoleLogs: bugData.consoleLogs || [],
       networkLogs: bugData.networkLogs || [],
-      tags: bugData.tags || [],
       createdAt: now,
       exported: false,
     };
